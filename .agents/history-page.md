@@ -9,6 +9,7 @@
 ## 公共能力与复用
 
 - 时间视图和域名视图共用 `createHistoryRows`、`createHistoryRow`，新增行内展示或交互应在此接入；域名按 hostname 分组，进入域名视图会清空展开状态，见 `history.js`
+- 日期悬浮提示和日期下方的相对时间共用 `history.js` 的 `formatRecentTime(elapsedMilliseconds)`，由调用方计算时间差。单位向下取整，不足 1 小时显示“分秒前”，满 1 小时显示“时分前”，满 24 小时显示“天时前”
 - `appendHistoryItems` 统一渲染一个时间分段，内部复用时间列表或域名分组；`renderHistory` 先显示当前范围结果，再逐段插入 `.history-search__divider` 和补充记录，两种视图均保留分段，见 `history.js`、`styles.css`
 - `formatUrlForDisplay` 统一提供列表文本、完整地址悬浮提示、`matchesHistoryQuery` 搜索匹配及 `setUrlDifferences` 差异比较所用的解码 URL；打开、复制、选择和删除始终使用原始 URL。`createFavicon`、`getFaviconUrl` 使用扩展 `/_favicon/`，不请求外部图标服务，见 `history.js`
 - `appendHighlightedText` 统一处理搜索命中与 URL 差异。`getAdjacentTitleUrlDifferences` 只比较当前列表中连续且同标题的记录，以解码后 URL 的共同前后缀确定差异；无独有字符不制造空高亮，搜索蓝色优先于差异橙色，见 `history.js`、`styles.css`
@@ -26,14 +27,14 @@
 - 日期范围默认 `today`，从本地零点开始；数字范围为最近 N 个 24 小时，`all` 从时间戳 0 开始。`historyRange` 使用同源 `localStorage` 保存，初始化先恢复再查询；不依赖 `chrome.storage`，见 `history.js`
 - 标题保持 `button`；左键通过 `window.location.assign` 在当前页打开，中键 `mousedown` 使用 `chrome.tabs.create({ url, active: false })` 在后台标签页打开，历史页保持选中。只允许 `http:`、`https:`、`ftp:`、`file:`，见 `history.js` 的 `createHistoryRow`、`openHistoryUrl`
 - 选择以 URL 为键；`chrome.history.deleteUrl` 删除该 URL 的全部访问记录，单条删除和批量删除均需确认。复制通过 `navigator.clipboard.writeText` 写入原始完整 URL，见 `history.js`
-- 绝对时间格式为 `MM-DD HH:mm:ss 周几`。其下的最近时间由 `formatRecentTime` 换算：记录属于页面打开时的本地当天，且距打开时刻在 0 至 12 小时内才显示；不足一小时为“分秒前”，满一小时为“时分前”，向下取整，见 `history.js`
-- 最近时间统一使用脚本加载时固定的 `PAGE_OPEN_TIME`，不使用计时器；搜索、切换视图、重新查询都不重置该基准，仅刷新或重新打开页面时更新。日期查询边界仍由查询时的当前时间计算，见 `history.js` 的 `formatRecentTime`、`getRangeStartTime`、`loadHistory`
+- `history.js` 的 `createHistoryRow` 用 `formatTime` 显示 `MM-DD HH:mm:ss 周几`。日期文字的独立 `span` 在每次 `mouseenter` 时计算 `Date.now() - lastVisitTime` 并设置原生 `title`，较早记录也可查看经过时长
+- 日期下方的相对时间仅在访问发生于页面打开时的本地当天、且距打开时刻 0 至 12 小时内显示。它以脚本加载时固定的 `PAGE_OPEN_TIME` 为基准，搜索、切换视图和重新查询均沿用该基准，见 `history.js` 的 `createHistoryRow`
 - 搜索框保留 `type="search"` 的原生清空行为；叉号通过 `::-webkit-search-cancel-button` 的 SVG 数据 URL 替换，不另加按钮或清空事件，见 `history.html`、`styles.css`
 
 ## 特别强调的写法
 
 - 搜索分割线直接复用对应时间菜单的 `option.textContent`，例如“最近 30 天”“最近 90 天”“全部时间”；不要拼接“某范围内 · 某范围之前”等说明，也不要改成区间文案。文案虽与累计范围菜单一致，分段数据仍仅补充尚未展示的更早记录，见 `history.js` 的 `searchEarlierHistory`、`history.html`
 - 搜索框提示为“搜索历史记录”，通过 `history.html` 的原生 `autofocus` 在打开页面时自动聚焦；聚焦时保持浅灰背景，不添加蓝色边框或切换白底，避免与页面背景混在一起，见 `styles.css` 的 `.search-field`
-- 最近时间与上方日期保持同一灰色，继承 `.history-row__time` 的颜色；字号稍小并留出上方间距，避免削弱右侧历史条目的视觉重点，见 `styles.css` 的 `.history-row__recent-time`
+- 日期下方的 `.history-row__recent-time` 只展示相对时间文字，悬浮提示由日期文字承载，见 `history.js` 的 `createHistoryRow`
 - 保持接近 Chrome 原生历史页的紧凑浅色样式；搜索栏和记录列表共用 `styles.css` 的 `.history-main` 控制整体宽度；顶部工具栏保持普通文档流，URL 在标题下单行省略，通过 `title` 查看完整解码地址，不恢复已移除的头部、统计板块和额外操作入口，见 `history.html`、`styles.css`
 - 扩展菜单及记录操作按钮的悬浮背景与图标高亮应成对设计：普通操作使用浅蓝背景和深蓝图标，危险操作使用浅红背景和深红图标，见 `styles.css`、`history.js`
