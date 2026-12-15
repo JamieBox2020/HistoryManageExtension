@@ -1,8 +1,11 @@
+import { MAX_SNAPSHOTS, getSnapshot, getSnapshotSummary, snapshotChanges } from './snapshot.js'
+
 const MAX_RESULTS = 5000
 const DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000
 // 日期下方的最近时间以页面打开时刻为基准
 const PAGE_OPEN_TIME = Date.now()
 const RANGE_STORAGE_KEY = 'historyRange'
+const PREVIEW_BOUNDS_KEY = 'snapshotPreviewBounds'
 const WEEKDAY_LABELS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 
 const state = {
@@ -12,6 +15,8 @@ const state = {
   rangeStartTime: 0,
   rangeEndTime: 0,
   selectedUrls: new Set(),
+  actionsByUrl: new Map(),
+  snapshotUrls: new Set(),
   expandedDomains: new Set(),
   query: '',
   range: 'today',
@@ -21,6 +26,8 @@ const state = {
   isLoadingHistory: false,
   reloadTimer: undefined,
   searchTimer: undefined,
+  previewRequest: undefined,
+  previewButton: undefined,
   toastTimer: undefined
 }
 
@@ -37,6 +44,11 @@ const elements = {
   searchInput: document.querySelector('#searchInput'),
   selectAllCheckbox: document.querySelector('#selectAllCheckbox'),
   selectionLabel: document.querySelector('#selectionLabel'),
+  snapshotStats: document.querySelector('#snapshotStats'),
+  snapshotPreview: document.querySelector('#snapshotPreview'),
+  snapshotImage: document.querySelector('#snapshotImage'),
+  snapshotViewport: document.querySelector('#snapshotViewport'),
+  snapshotZoom: document.querySelector('#snapshotZoom'),
   toast: document.querySelector('#toast'),
   viewButtons: document.querySelectorAll('[data-view]')
 }
@@ -44,11 +56,14 @@ const elements = {
 function initialize() {
   restoreRange()
   bindEvents()
+  refreshSnapshots()
   updateBackToTopButton()
   loadHistory()
 }
 
 function bindEvents() {
+  snapshotChanges.addEventListener('message', refreshSnapshots)
+  bindSnapshotControls()
   elements.backToTopButton.addEventListener('click', scrollToTop)
   elements.searchInput.addEventListener('input', handleSearchInput)
   elements.rangePicker.addEventListener('click', handleRangePickerClick)
@@ -56,6 +71,7 @@ function bindEvents() {
   elements.deleteSelectedButton.addEventListener('click', deleteSelectedItems)
   document.addEventListener('click', handleDocumentClick)
   document.addEventListener('keydown', handleKeyboardShortcut)
+  document.addEventListener('visibilitychange', hideSnapshotPreview)
   window.addEventListener('scroll', updateBackToTopButton, { passive: true })
 
   elements.rangeOptions.forEach(function (option) {
@@ -163,6 +179,9 @@ function changeView(view) {
 }
 
 function handleDocumentClick(event) {
+  if (state.previewButton && !state.previewButton.contains(event.target) && !elements.snapshotPreview.contains(event.target)) {
+    hideSnapshotPreview()
+  }
   if (elements.rangePicker.contains(event.target) === false) {
     closeRangeMenu()
   }
@@ -174,6 +193,11 @@ function closeRangeMenu() {
 }
 
 function handleKeyboardShortcut(event) {
+  if (!elements.snapshotPreview.hidden && (event.key === 'Home' || event.key === 'End')) {
+    event.preventDefault()
+    return
+  }
+
   if (event.key === '/' && document.activeElement !== elements.searchInput) {
     event.preventDefault()
     elements.searchInput.focus()
@@ -190,6 +214,7 @@ function handleKeyboardShortcut(event) {
   }
 
   if (event.key === 'Escape') {
+    hideSnapshotPreview()
     closeRangeMenu()
   }
 }
@@ -379,6 +404,8 @@ function renderAll() {
 }
 
 function renderHistory() {
+  hideSnapshotPreview()
+  state.actionsByUrl.clear()
   const items = getVisibleItems()
   elements.historyCount.textContent = `共 ${items.length} 条记录`
   elements.historyGroups.replaceChildren()
@@ -594,6 +621,217 @@ function toggleDomainGroup(domain) {
   renderHistory()
 }
 
+// 快照统计覆盖全部已保存图片，不受历史列表筛选条件影响
+async function refreshSnapshots() {
+  const { urls, totalBytes } = await getSnapshotSummary()
+  const size = (totalBytes / 1024 / 1024).toFixed(2)
+  elements.snapshotStats.textContent = `快照 ${urls.size} / ${MAX_SNAPSHOTS} · ${size} MB`
+
+  for (const url of state.snapshotUrls) {
+    if (!urls.has(url)) {
+      const button = state.actionsByUrl.get(url)?.querySelector('.row-action--preview')
+      if (button && button === state.previewButton) {
+        hideSnapshotPreview()
+      }
+      button?.remove()
+    }
+  }
+  for (const url of urls) {
+    const actions = state.actionsByUrl.get(url)
+    if (actions && !state.snapshotUrls.has(url)) {
+      actions.prepend(createSnapshotButton(url))
+    }
+  }
+  state.snapshotUrls = urls
+}
+
+function createSnapshotButton(url) {
+  const button = createRowAction('预览快照', createSnapshotIcon(), function (event) {
+    toggleSnapshotPreview(event.currentTarget, url)
+  })
+  button.classList.add('row-action--preview')
+  return button
+}
+
+function bindSnapshotControls() {
+  const { snapshotImage, snapshotViewport } = elements
+  document.querySelector('#snapshotClose').addEventListener('click', hideSnapshotPreview)
+  document.querySelector('#snapshotZoomOut').addEventListener('click', function () {
+    zoomSnapshot(1 / 1.2)
+  })
+  document.querySelector('#snapshotZoomIn').addEventListener('click', function () {
+    zoomSnapshot(1.2)
+  })
+  elements.snapshotZoom.addEventListener('click', fitSnapshot)
+  document.querySelector('#snapshotResetZoom').addEventListener('click', fitSnapshot)
+  bindPreviewHandle(document.querySelector('.snapshot-preview__toolbar'), false)
+  bindPreviewHandle(document.querySelector('.snapshot-preview__resize'), true)
+  window.addEventListener('resize', restorePreviewBounds)
+
+  snapshotViewport.addEventListener('wheel', function (event) {
+    if (event.deltaY) {
+      event.preventDefault()
+      zoomSnapshot(event.deltaY < 0 ? 1.2 : 1 / 1.2, event)
+    }
+  }, { passive: false })
+
+  snapshotImage.addEventListener('pointerdown', function (event) {
+    if (event.button === 0) {
+      snapshotImage.setPointerCapture(event.pointerId)
+    }
+  })
+  snapshotImage.addEventListener('pointermove', function (event) {
+    if (snapshotImage.hasPointerCapture(event.pointerId)) {
+      snapshotViewport.scrollBy(-event.movementX, -event.movementY)
+    }
+  })
+}
+
+// 浏览器变小时临时限制浮窗范围，不覆盖用户记住的位置和尺寸
+function applyPreviewBounds({ left, top, width, height }) {
+  const preview = elements.snapshotPreview
+  const availableWidth = document.documentElement.clientWidth
+  const availableHeight = window.innerHeight
+  width = Math.min(width, availableWidth)
+  height = Math.min(height, availableHeight)
+  preview.style.width = `${width}px`
+  preview.style.height = `${height}px`
+  preview.style.left = `${Math.max(0, Math.min(left, availableWidth - width))}px`
+  preview.style.top = `${Math.max(0, Math.min(top, availableHeight - height))}px`
+}
+
+function restorePreviewBounds() {
+  const preview = elements.snapshotPreview
+  if (preview.hidden) {
+    return
+  }
+  const saved = window.localStorage.getItem(PREVIEW_BOUNDS_KEY)
+  if (saved) {
+    applyPreviewBounds(JSON.parse(saved))
+  } else {
+    preview.style.setProperty('--preview-top', `${document.querySelector('.history-panel').offsetTop}px`)
+  }
+  fitSnapshot()
+}
+
+function bindPreviewHandle(handle, resize) {
+  const preview = elements.snapshotPreview
+  handle.addEventListener('pointerdown', function (event) {
+    if (event.button !== 0 || event.target.closest('button')) {
+      return
+    }
+    const { left, top, width, height } = preview.getBoundingClientRect()
+    let changed = false
+    handle.setPointerCapture(event.pointerId)
+
+    function updateBounds(move) {
+      const dx = move.clientX - event.clientX
+      const dy = move.clientY - event.clientY
+      if (!changed && dx === 0 && dy === 0) {
+        return
+      }
+      changed = true
+      if (resize) {
+        const newWidth = Math.min(document.documentElement.clientWidth - left, Math.max(190, width + dx))
+        const newHeight = Math.min(window.innerHeight - top, Math.max(150, height + dy))
+        applyPreviewBounds({ left, top, width: newWidth, height: newHeight })
+        fitSnapshot()
+      } else {
+        applyPreviewBounds({ left: left + dx, top: top + dy, width, height })
+      }
+    }
+
+    handle.addEventListener('pointermove', updateBounds)
+    handle.addEventListener('lostpointercapture', function () {
+      handle.removeEventListener('pointermove', updateBounds)
+      if (changed && !preview.hidden) {
+        const { left, top, width, height } = preview.getBoundingClientRect()
+        window.localStorage.setItem(PREVIEW_BOUNDS_KEY, JSON.stringify({ left, top, width, height }))
+      }
+    }, { once: true })
+  })
+}
+
+function fitSnapshot() {
+  const { snapshotImage, snapshotViewport, snapshotZoom } = elements
+  if (snapshotImage.width && snapshotImage.naturalWidth) {
+    const position = snapshotViewport.scrollTop / snapshotImage.height
+    const width = Math.min(snapshotViewport.clientWidth, snapshotImage.naturalWidth)
+    snapshotImage.style.width = `${width}px`
+    snapshotZoom.textContent = `${Math.round(width / snapshotImage.naturalWidth * 100)}%`
+    snapshotViewport.scrollTo(0, position * snapshotImage.height)
+  }
+}
+
+// 滚轮围绕鼠标位置缩放，按钮围绕可视区中心缩放
+function zoomSnapshot(factor, event) {
+  const { snapshotImage, snapshotViewport, snapshotZoom } = elements
+  const before = snapshotImage.getBoundingClientRect()
+  if (!before.width) {
+    return
+  }
+  const viewport = snapshotViewport.getBoundingClientRect()
+  const x = event ? event.clientX : viewport.left + viewport.width / 2
+  const y = event ? event.clientY : viewport.top + viewport.height / 2
+  const scale = Math.max(0.1, Math.min(4, before.width * factor / snapshotImage.naturalWidth))
+  snapshotImage.style.width = `${Math.round(snapshotImage.naturalWidth * scale)}px`
+  snapshotZoom.textContent = `${Math.round(scale * 100)}%`
+  const after = snapshotImage.getBoundingClientRect()
+  snapshotViewport.scrollBy(
+    after.left + (x - before.left) * after.width / before.width - x,
+    after.top + (y - before.top) * after.height / before.height - y
+  )
+}
+
+function hideSnapshotPreview() {
+  state.previewRequest = undefined
+  state.previewButton = undefined
+  const image = elements.snapshotImage
+  if (image.src) {
+    elements.snapshotPreview.hidden = true
+    image.style.removeProperty('width')
+    URL.revokeObjectURL(image.src)
+    image.removeAttribute('src')
+  }
+}
+
+async function toggleSnapshotPreview(button, url) {
+  const isCurrent = state.previewButton === button
+  hideSnapshotPreview()
+  if (isCurrent) {
+    return
+  }
+
+  const request = getSnapshot(url)
+  state.previewRequest = request
+  state.previewButton = button
+  try {
+    const snapshot = await request
+    // 快速切换或关闭预览后，忽略旧查询结果
+    if (state.previewRequest !== request) {
+      return
+    }
+    if (snapshot) {
+      elements.snapshotImage.src = URL.createObjectURL(snapshot.image)
+      await elements.snapshotImage.decode()
+      if (state.previewRequest !== request) {
+        return
+      }
+      document.querySelector('#snapshotDomain').textContent = getDomain(url)
+      document.querySelector('#snapshotTime').textContent = formatTime(snapshot.captureTime)
+      elements.snapshotPreview.hidden = false
+      restorePreviewBounds()
+      elements.snapshotViewport.scrollTo(0, 0)
+    } else {
+      hideSnapshotPreview()
+    }
+  } catch {
+    if (state.previewRequest === request) {
+      hideSnapshotPreview()
+    }
+  }
+}
+
 function createHistoryRow(item, urlDifference) {
   const row = document.createElement('article')
   row.className = 'history-row'
@@ -659,6 +897,10 @@ function createHistoryRow(item, urlDifference) {
 
   const actions = document.createElement('div')
   actions.className = 'history-row__actions'
+  state.actionsByUrl.set(item.url, actions)
+  if (state.snapshotUrls.has(item.url)) {
+    actions.append(createSnapshotButton(item.url))
+  }
   actions.append(
     createRowAction('复制完整网址', createCopyIcon(), function () {
       copyHistoryUrl(item.url)
@@ -760,6 +1002,10 @@ function createRowAction(label, icon, handler, isDanger = false) {
 
 function createTrashIcon() {
   return createSvgIcon('<path fill="#5f6368" stroke="none" d="M7 4a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2h4a1 1 0 1 1 0 2h-1.069l-.867 12.142A2 2 0 0 1 17.069 22H6.93a2 2 0 0 1-1.995-1.858L4.07 8H3a1 1 0 0 1 0-2h4zm2 2h6V4H9zM6.074 8l.857 12H17.07l.857-12zM10 10a1 1 0 0 1 1 1v6a1 1 0 1 1-2 0v-6a1 1 0 0 1 1-1m4 0a1 1 0 0 1 1 1v6a1 1 0 1 1-2 0v-6a1 1 0 0 1 1-1"></path>')
+}
+
+function createSnapshotIcon() {
+  return createSvgIcon('<g fill="none" stroke="#5f6368" stroke-linecap="round" stroke-width="1.5"><path stroke-linejoin="round" d="m16.219 17.114l-.51 2.959a1.164 1.164 0 0 1-2.213.093l-2.788-7.882A1.164 1.164 0 0 1 12.2 10.79l8.036 2.788a1.164 1.164 0 0 1-.116 2.234l-3.112.51a1.17 1.17 0 0 0-.79.791"/><path d="M21.502 9.314A9.726 9.726 0 1 0 9.297 21.5"/></g>')
 }
 
 function createCopyIcon() {

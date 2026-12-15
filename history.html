@@ -62,12 +62,42 @@
       </main>
     </div>
 
-    <div id="historyCount" class="history-count">共 0 条记录</div>
+    <div class="history-count">
+      <div id="snapshotStats"></div>
+      <div id="historyCount">共 0 条记录</div>
+    </div>
 
     <button id="backToTopButton" class="back-to-top" type="button" title="回到顶部" aria-label="回到顶部" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 14 5-5 5 5"></path></svg>
     </button>
 
+    <aside id="snapshotPreview" class="snapshot-preview" aria-label="网页快照" hidden>
+      <div class="snapshot-preview__toolbar">
+        <div class="snapshot-preview__info">
+          <strong id="snapshotDomain"></strong>
+          <span id="snapshotTime"></span>
+        </div>
+        <button id="snapshotZoomOut" type="button" title="缩小" aria-label="缩小">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"></path></svg>
+        </button>
+        <button id="snapshotZoom" type="button" title="适应宽度"></button>
+        <button id="snapshotZoomIn" type="button" title="放大" aria-label="放大">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"></path></svg>
+        </button>
+        <button id="snapshotResetZoom" type="button" title="重置缩放" aria-label="重置缩放">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"></path></svg>
+        </button>
+        <button id="snapshotClose" type="button" title="关闭预览" aria-label="关闭预览">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg>
+        </button>
+      </div>
+      <div id="snapshotViewport" class="snapshot-preview__viewport">
+        <img id="snapshotImage" draggable="false" />
+      </div>
+      <div class="snapshot-preview__resize" title="拖动调整大小">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M12 19l7-7"></path></svg>
+      </div>
+    </aside>
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
     <script type="module" src="history.js"></script>
