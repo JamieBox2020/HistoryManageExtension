@@ -719,7 +719,12 @@ svg {
   cursor: pointer;
 }
 
-.snapshot-preview__toolbar button:hover {
+.snapshot-preview__arrow:disabled {
+  color: var(--text-faint);
+  cursor: not-allowed;
+}
+
+.snapshot-preview__toolbar button:hover:not(:disabled) {
   background: var(--surface-soft);
   color: var(--text);
 }
@@ -756,10 +761,12 @@ svg {
   }
 
   .snapshot-preview__info {
-    display: none;
+    order: -1;
+    flex-basis: 100%;
   }
 
   .snapshot-preview__toolbar {
+    flex-wrap: wrap;
     justify-content: center;
   }
 }

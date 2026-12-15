@@ -46,6 +46,8 @@ const elements = {
   selectionLabel: document.querySelector('#selectionLabel'),
   snapshotStats: document.querySelector('#snapshotStats'),
   snapshotPreview: document.querySelector('#snapshotPreview'),
+  snapshotPrevious: document.querySelector('#snapshotPrevious'),
+  snapshotNext: document.querySelector('#snapshotNext'),
   snapshotImage: document.querySelector('#snapshotImage'),
   snapshotViewport: document.querySelector('#snapshotViewport'),
   snapshotZoom: document.querySelector('#snapshotZoom'),
@@ -193,6 +195,23 @@ function closeRangeMenu() {
 }
 
 function handleKeyboardShortcut(event) {
+  if (!elements.snapshotPreview.hidden && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+    if (event.target === elements.searchInput || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+      return
+    }
+    event.preventDefault()
+    // 键盘翻页时移除列表预览按钮上残留的焦点
+    if (event.target.matches('.row-action--preview')) {
+      event.target.blur()
+    }
+    if (event.key === 'ArrowLeft') {
+      elements.snapshotPrevious.click()
+    } else {
+      elements.snapshotNext.click()
+    }
+    return
+  }
+
   if (!elements.snapshotPreview.hidden && (event.key === 'Home' || event.key === 'End')) {
     event.preventDefault()
     return
@@ -643,6 +662,9 @@ async function refreshSnapshots() {
     }
   }
   state.snapshotUrls = urls
+  if (state.previewButton) {
+    updateSnapshotNavigation()
+  }
 }
 
 function createSnapshotButton(url) {
@@ -653,8 +675,29 @@ function createSnapshotButton(url) {
   return button
 }
 
+// 按当前视图的行顺序翻页，跳过折叠分组和无快照的记录
+function getAdjacentSnapshots() {
+  const buttons = Array.from(elements.historyGroups.querySelectorAll('.row-action--preview')).filter((button) => {
+    return !button.closest('[hidden]')
+  })
+  const index = buttons.indexOf(state.previewButton)
+  return { previous: buttons[index - 1], next: buttons[index + 1] }
+}
+
+function updateSnapshotNavigation() {
+  const { previous, next } = getAdjacentSnapshots()
+  elements.snapshotPrevious.disabled = !previous
+  elements.snapshotNext.disabled = !next
+}
+
 function bindSnapshotControls() {
   const { snapshotImage, snapshotViewport } = elements
+  elements.snapshotPrevious.addEventListener('click', function () {
+    getAdjacentSnapshots().previous?.click()
+  })
+  elements.snapshotNext.addEventListener('click', function () {
+    getAdjacentSnapshots().next?.click()
+  })
   document.querySelector('#snapshotClose').addEventListener('click', hideSnapshotPreview)
   document.querySelector('#snapshotZoomOut').addEventListener('click', function () {
     zoomSnapshot(1 / 1.2)
@@ -796,15 +839,15 @@ function hideSnapshotPreview() {
 }
 
 async function toggleSnapshotPreview(button, url) {
-  const isCurrent = state.previewButton === button
-  hideSnapshotPreview()
-  if (isCurrent) {
+  if (state.previewButton === button) {
+    hideSnapshotPreview()
     return
   }
 
   const request = getSnapshot(url)
   state.previewRequest = request
   state.previewButton = button
+  updateSnapshotNavigation()
   try {
     const snapshot = await request
     // 快速切换或关闭预览后，忽略旧查询结果
@@ -812,13 +855,20 @@ async function toggleSnapshotPreview(button, url) {
       return
     }
     if (snapshot) {
+      if (elements.snapshotImage.src) {
+        URL.revokeObjectURL(elements.snapshotImage.src)
+      }
       elements.snapshotImage.src = URL.createObjectURL(snapshot.image)
       await elements.snapshotImage.decode()
       if (state.previewRequest !== request) {
         return
       }
-      document.querySelector('#snapshotDomain').textContent = getDomain(url)
-      document.querySelector('#snapshotTime').textContent = formatTime(snapshot.captureTime)
+      const snapshotTitle = document.querySelector('#snapshotTitle')
+      snapshotTitle.textContent = button.closest('.history-row').querySelector('.history-row__title').title
+      snapshotTitle.title = snapshotTitle.textContent
+      const snapshotUrl = document.querySelector('#snapshotUrl')
+      snapshotUrl.textContent = formatUrlForDisplay(url)
+      snapshotUrl.title = snapshotUrl.textContent
       elements.snapshotPreview.hidden = false
       restorePreviewBounds()
       elements.snapshotViewport.scrollTo(0, 0)

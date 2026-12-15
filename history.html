@@ -73,9 +73,15 @@
 
     <aside id="snapshotPreview" class="snapshot-preview" aria-label="网页快照" hidden>
       <div class="snapshot-preview__toolbar">
+        <button id="snapshotPrevious" class="snapshot-preview__arrow" type="button" title="上一张快照" aria-label="上一张快照">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"></path></svg>
+        </button>
+        <button id="snapshotNext" class="snapshot-preview__arrow" type="button" title="下一张快照" aria-label="下一张快照">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg>
+        </button>
         <div class="snapshot-preview__info">
-          <strong id="snapshotDomain"></strong>
-          <span id="snapshotTime"></span>
+          <strong id="snapshotTitle"></strong>
+          <span id="snapshotUrl"></span>
         </div>
         <button id="snapshotZoomOut" type="button" title="缩小" aria-label="缩小">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"></path></svg>

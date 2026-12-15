@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "历史记录",
   "description": "以更直观的时间线和网站分组方式查看、搜索与管理 Chrome 历史记录。",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "minimum_chrome_version": "115",
   "permissions": ["history", "favicon", "storage"],
   "host_permissions": ["<all_urls>"],
