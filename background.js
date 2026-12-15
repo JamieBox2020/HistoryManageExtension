@@ -102,7 +102,7 @@ async function scheduleCapture(tab) {
     return
   }
 
-  // 加载完成后连续活跃 1 秒，切回时重新计时
+  // 加载完成后连续活跃 2 秒，切回时重新计时
   task.timer = setTimeout(async function () {
     try {
       await captureSnapshot(windowId, task, visit.visitTime)
@@ -113,7 +113,7 @@ async function scheduleCapture(tab) {
         captureTasks.delete(windowId)
       }
     }
-  }, 1000)
+  }, 2000)
 }
 
 async function isCaptureTarget(windowId, task) {
