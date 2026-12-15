@@ -40,11 +40,14 @@
 - `scheduleCapture` 在加载完成且为所属窗口活动页后等待 **2 秒**。切走取消，切回未完成的访问重新计时，已完成的访问不重拍。按 `tab.active` 判断，不检查窗口焦点。截图前后由 `isCaptureTarget` 校验任务、窗口、标签状态和完整 URL，避免错存
 - `background.js` 的 `captureViewport` 只用 `captureVisibleTab` 静默截取可视区域，最大宽度 1440px，等比缩小，JPEG 质量 1。保持无调试器提示，不引入 `debugger` 或整页拼接
 - `snapshot.js` 的 IndexedDB `historySnapshots` / `snapshots` 以完整原始 URL（含查询参数和片段）为主键，跨天也只保留一张。新访问截图成功后覆盖，失败保留旧图。`background.js` 的 `captureSnapshot` 和 `snapshot.js` 的 `saveSnapshot` 写事务先后比较 `visitTime`，防止旧后台页晚激活或并发写入覆盖新图
-- `captureTime` 用于预览时间和淘汰顺序，覆盖时更新。上限和统计共用 `snapshot.js` 的 `MAX_SNAPSHOTS`（600），新增超限时 `trimSnapshots` 删除最早截图。`background.js` 写前用 `history.getVisits` 确认仍有访问记录，`onVisitRemoved` 同步取消任务、清理待截图访问和对应快照，支持全部清空
+- `snapshot.js` 每次写入都更新 `captureTime`，新增超限时 `trimSnapshots` 按该索引淘汰最早截图。上限和统计共用 `MAX_SNAPSHOTS`（600）。`background.js` 写前用 `history.getVisits` 确认仍有访问记录，`onVisitRemoved` 同步取消任务、清理待截图访问和对应快照，支持全部清空
 
 ### 快照预览
 
-- `history.html` 的 `#snapshotPreview` 由行内按钮点击开关。`history.js` 的 `toggleSnapshotPreview` 在读库和图片解码后都检查 `previewRequest`，防止快速切换串图。关闭统一走 `hideSnapshotPreview`，使旧请求失效并释放对象 URL
+- `history.html` 的 `#snapshotPreview` 顶栏依次显示网页标题和网址。标题取当前行 `.history-row__title.title`，缺失时沿用原始 URL，网址用 `formatUrlForDisplay` 解码。两行均单行省略，悬停显示全文，见 `history.js` 的 `createHistoryRow`、`toggleSnapshotPreview` 和 `styles.css`
+- 左右箭头常驻顶栏左侧，首尾对应按钮置灰禁用。`history.js` 的 `getAdjacentSnapshots` 按当前视图的 DOM 顺序查找相邻的 `.row-action--preview`，跳过折叠分组和无图记录。`bindSnapshotControls` 触发目标行按钮，`refreshSnapshots` 增删按钮后同步更新翻页状态，当前快照被移除时关闭预览
+- `history.js` 的 `handleKeyboardShortcut` 仅在预览可见时将左右方向键转给顶栏按钮，跳过搜索框和带修饰键的组合。翻页前仅对仍持有焦点的行内预览按钮调用 `blur()`，避免原记录出现黑色焦点圈
+- `history.js` 的 `toggleSnapshotPreview` 在读库前更新 `state.previewButton` 和翻页状态，连续翻页以最新目标为准。读库和图片解码后都检查 `previewRequest`，防止旧请求覆盖新图和标题。换图时释放旧对象 URL，关闭统一走 `hideSnapshotPreview` 使请求失效并释放当前对象 URL
 - `history.js` 的 `bindSnapshotControls` 中滚轮以指针为中心缩放，加减按钮以可视区中心缩放，拖动图片平移。百分比和重置按钮共用 `fitSnapshot`，默认适应宽度且不放大原图。`styles.css` 隐藏图片滚动条，预览可见时锁定列表滚轮，图片缩放不改变窗体尺寸
 - `history.js` 的 `bindPreviewHandle` 支持顶部栏拖动、右下角调整宽高，结束时将位置和尺寸写入 `localStorage.snapshotPreviewBounds`。`restorePreviewBounds` 默认与历史面板上沿对齐，恢复保存的布局时限制在当前视口内，浏览器缩小不会覆盖原布局
 
