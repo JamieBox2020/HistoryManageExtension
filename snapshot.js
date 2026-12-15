@@ -1,4 +1,4 @@
-export const MAX_SNAPSHOTS = 300
+export const MAX_SNAPSHOTS = 600
 export const snapshotChanges = new BroadcastChannel('snapshotChanges')
 let databasePromise
 
