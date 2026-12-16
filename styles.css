@@ -21,12 +21,12 @@
 
 html {
   min-width: 320px;
+  scrollbar-gutter: stable;
   background: var(--page);
 }
 
 html:has(.snapshot-preview:not([hidden])) {
   overflow: hidden;
-  scrollbar-gutter: stable;
 }
 
 body {
