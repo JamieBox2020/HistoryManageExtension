@@ -1,7 +1,7 @@
 import { getSnapshot, removeSnapshots, saveSnapshot } from './snapshot.js'
 
 const SNAPSHOT_MAX_WIDTH = 1440
-const SNAPSHOT_ENCODING = { type: 'image/jpeg', quality: 1 }
+const SNAPSHOT_ENCODING = { type: 'image/webp', quality: 0.8 }
 
 // 每个窗口只能截图当前活动页，切换标签时使旧计时和进行中的截图失效
 const captureTasks = new Map()

@@ -1,4 +1,3 @@
-export const MAX_SNAPSHOTS = 600
 export const snapshotChanges = new BroadcastChannel('snapshotChanges')
 let databasePromise
 
@@ -79,23 +78,8 @@ export function saveSnapshot(url, image, visitTime) {
         return
       }
       store.put({ url, image, visitTime, captureTime: Date.now() })
-      if (!current.result) {
-        trimSnapshots(store)
-      }
     }
   })
-}
-
-function trimSnapshots(store) {
-  const count = store.count()
-  count.onsuccess = function () {
-    if (count.result > MAX_SNAPSHOTS) {
-      const oldest = store.index('captureTime').openKeyCursor()
-      oldest.onsuccess = function () {
-        store.delete(oldest.result.primaryKey)
-      }
-    }
-  }
 }
 
 export function removeSnapshots({ allHistory, urls }) {

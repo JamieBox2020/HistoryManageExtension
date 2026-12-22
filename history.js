@@ -1,4 +1,4 @@
-import { MAX_SNAPSHOTS, getSnapshot, getSnapshotSummary, snapshotChanges } from './snapshot.js'
+import { getSnapshot, getSnapshotSummary, snapshotChanges } from './snapshot.js'
 
 const MAX_RESULTS = 5000
 const DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000
@@ -644,7 +644,7 @@ function toggleDomainGroup(domain) {
 async function refreshSnapshots() {
   const { urls, totalBytes } = await getSnapshotSummary()
   const size = (totalBytes / 1024 / 1024).toFixed(2)
-  elements.snapshotStats.textContent = `快照 ${urls.size} / ${MAX_SNAPSHOTS} · ${size} MB`
+  elements.snapshotStats.textContent = `快照 ${urls.size} · ${size} MB`
 
   for (const url of state.snapshotUrls) {
     if (!urls.has(url)) {
