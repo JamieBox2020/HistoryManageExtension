@@ -74,12 +74,18 @@
       </div>
       <fieldset id="quickDeleteRanges" class="quick-delete__ranges">
         <legend>删除时间范围</legend>
-        <label><input type="radio" name="quickRange" value="15m" checked autofocus />过去 15 分钟</label>
-        <label><input type="radio" name="quickRange" value="24h" />过去 24 小时</label>
-        <label><input type="radio" name="quickRange" value="firstWeek" />最早 1 周</label>
-        <label><input type="radio" name="quickRange" value="firstTwoWeeks" />最早 2 周</label>
-        <label><input type="radio" name="quickRange" value="firstMonth" />最早 1 月</label>
-        <label><input type="radio" name="quickRange" value="all" />全部时间</label>
+        <div class="quick-delete__range-group">
+          <label><input type="radio" name="quickRange" value="15m" checked autofocus />过去 15 分钟</label>
+          <label><input type="radio" name="quickRange" value="30m" />过去 30 分钟</label>
+          <label><input type="radio" name="quickRange" value="1h" />过去 1 小时</label>
+          <label><input type="radio" name="quickRange" value="3h" />过去 3 小时</label>
+        </div>
+        <div class="quick-delete__range-group">
+          <label><input type="radio" name="quickRange" value="firstWeek" />最早 1 周</label>
+          <label><input type="radio" name="quickRange" value="firstTwoWeeks" />最早 2 周</label>
+          <label><input type="radio" name="quickRange" value="firstMonth" />最早 1 月</label>
+          <label><input type="radio" name="quickRange" value="all" />全部时间</label>
+        </div>
       </fieldset>
       <div class="quick-delete__summary" role="status">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l4 2"></path></svg>

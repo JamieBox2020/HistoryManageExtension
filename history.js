@@ -1215,8 +1215,8 @@ async function getQuickDeleteRange(option, requestId) {
     return { startTime, endTime: Math.min(limit.getTime(), endTime) }
   }
 
-  const durations = { '15m': 15 * 60 * 1000, '24h': DAY_IN_MILLISECONDS }
-  return { startTime: endTime - durations[option], endTime }
+  const minutes = { '15m': 15, '30m': 30, '1h': 60, '3h': 180 }
+  return { startTime: endTime - minutes[option] * 60 * 1000, endTime }
 }
 
 function updateQuickDeleteCount(count) {

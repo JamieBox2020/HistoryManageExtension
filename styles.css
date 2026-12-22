@@ -443,8 +443,7 @@ svg {
 
 .quick-delete__ranges {
   display: grid;
-  grid-template-columns: 1.25fr 1.25fr repeat(4, 1fr);
-  gap: 5px;
+  gap: 10px;
   margin: 20px 0;
   padding: 0;
   border: 0;
@@ -454,6 +453,13 @@ svg {
   margin-bottom: 10px;
   padding: 0;
   font-weight: bold;
+}
+
+.quick-delete__range-group {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 5px;
 }
 
 .quick-delete__ranges label {
@@ -904,10 +910,6 @@ svg {
 @media (max-width: 650px) {
   .quick-delete {
     padding: 15px;
-  }
-
-  .quick-delete__ranges {
-    grid-template-columns: repeat(2, 1fr);
   }
 }
 
