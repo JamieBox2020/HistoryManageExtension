@@ -12,6 +12,7 @@
   --primary-soft: #e8f0fe;
   --danger: #c5221f;
   --danger-soft: #fce8e6;
+  --backdrop: #00000099;
   --shadow: 0 1px 6px #3c404329;
 }
 
@@ -25,7 +26,7 @@ html {
   background: var(--page);
 }
 
-html:has(.snapshot-preview:not([hidden])) {
+html:has(.snapshot-preview:not([hidden]), .quick-delete[open]) {
   overflow: hidden;
 }
 
@@ -357,14 +358,156 @@ svg {
   white-space: nowrap;
 }
 
-.selection-bar__action:hover:not(:disabled) {
+.selection-bar__action--quick {
+  margin-left: auto;
+  background: transparent;
+  color: var(--primary);
+}
+
+.selection-bar__action--quick:hover {
+  background: var(--primary-soft);
+}
+
+.selection-bar__action:not(.selection-bar__action--quick):hover:not(:disabled) {
   background: #f8d7d4;
 }
 
-.selection-bar__action:disabled {
+.selection-bar__action:disabled:not([data-pending]) {
   background: transparent;
   color: var(--text-faint);
   cursor: not-allowed;
+}
+
+.quick-delete {
+  width: min(650px, 100% - 30px);
+  max-width: none;
+  padding: 25px;
+  border: 0;
+  border-radius: 15px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 10px 40px #20212430;
+}
+
+.quick-delete,
+.snapshot-preview {
+  transition: opacity 150ms ease, transform 150ms ease, display 150ms allow-discrete, overlay 150ms allow-discrete;
+}
+
+.quick-delete:not([open]),
+.snapshot-preview[hidden] {
+  opacity: 0;
+  transform: scale(0.97);
+}
+
+.quick-delete::backdrop {
+  background: var(--backdrop);
+  opacity: 0;
+  transition: opacity 150ms ease, display 150ms allow-discrete, overlay 150ms allow-discrete;
+}
+
+.quick-delete[open]::backdrop {
+  opacity: 1;
+}
+
+@starting-style {
+  .quick-delete[open],
+  .snapshot-preview:not([hidden]) {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+
+  .quick-delete[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+.quick-delete__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.quick-delete__header h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.quick-delete__header button {
+  padding: 5px;
+  border: 0;
+  background: transparent;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+
+.quick-delete__ranges {
+  display: grid;
+  grid-template-columns: 1.25fr 1.25fr repeat(4, 1fr);
+  gap: 5px;
+  margin: 20px 0;
+  padding: 0;
+  border: 0;
+}
+
+.quick-delete__ranges legend {
+  margin-bottom: 10px;
+  padding: 0;
+  font-weight: bold;
+}
+
+.quick-delete__ranges label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 0;
+  border: 1px solid #a8c7fa;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.quick-delete__ranges input {
+  position: absolute;
+  opacity: 0;
+}
+
+.quick-delete__ranges label:has(:focus-visible) {
+  outline: 2px solid var(--primary);
+}
+
+.quick-delete__ranges label:has(:checked) {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.quick-delete__summary {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 15px;
+  border-radius: 10px;
+  background: var(--primary-soft);
+  color: var(--text-soft);
+  line-height: 1.6;
+}
+
+.quick-delete__summary svg {
+  flex: 0 0 25px;
+  height: 25px;
+  color: var(--primary);
+}
+
+.quick-delete__summary strong {
+  color: var(--text);
+  font-size: 15px;
+}
+
+#quickDeletePeriod {
+  min-height: 1lh;
+}
+
+.quick-delete__confirm {
+  margin: 20px 0 0 auto;
 }
 
 .history-groups {
@@ -645,6 +788,10 @@ svg {
   display: none;
 }
 
+.snapshot-preview[hidden] {
+  pointer-events: none;
+}
+
 .snapshot-preview {
   position: fixed;
   z-index: 70;
@@ -754,6 +901,16 @@ svg {
   cursor: grabbing;
 }
 
+@media (max-width: 650px) {
+  .quick-delete {
+    padding: 15px;
+  }
+
+  .quick-delete__ranges {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
 @media (max-width: 500px) {
   .snapshot-preview {
     left: 10px;
@@ -850,6 +1007,7 @@ svg {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .quick-delete::backdrop,
   *,
   *::before,
   *::after {

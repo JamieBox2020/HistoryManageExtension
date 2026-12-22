@@ -1,6 +1,7 @@
 import { getSnapshot, getSnapshotSummary, snapshotChanges } from './snapshot.js'
 
-const MAX_RESULTS = 5000
+// Chrome 历史查询传 0 返回全部匹配网址，省略 maxResults 会使用默认条数
+const ALL_RESULTS = 0
 const DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000
 // 日期下方的最近时间以页面打开时刻为基准
 const PAGE_OPEN_TIME = Date.now()
@@ -26,6 +27,10 @@ const state = {
   isLoadingHistory: false,
   reloadTimer: undefined,
   searchTimer: undefined,
+  quickDeleteRequest: 0,
+  quickDeleteRange: undefined,
+  quickDeleteCount: 0,
+  firstVisitTime: undefined,
   previewRequest: undefined,
   previewButton: undefined,
   toastTimer: undefined
@@ -34,6 +39,13 @@ const state = {
 const elements = {
   backToTopButton: document.querySelector('#backToTopButton'),
   deleteSelectedButton: document.querySelector('#deleteSelectedButton'),
+  quickDeleteDialog: document.querySelector('#quickDeleteDialog'),
+  quickDeleteRanges: document.querySelector('#quickDeleteRanges'),
+  quickDeleteCount: document.querySelector('#quickDeleteCount'),
+  quickDeletePeriod: document.querySelector('#quickDeletePeriod'),
+  quickDeleteNotice: document.querySelector('#quickDeleteNotice'),
+  quickDeleteClose: document.querySelector('#quickDeleteClose'),
+  quickDeleteConfirm: document.querySelector('#quickDeleteConfirm'),
   historyCount: document.querySelector('#historyCount'),
   historyGroups: document.querySelector('#historyGroups'),
   rangeLabel: document.querySelector('#rangeLabel'),
@@ -71,6 +83,18 @@ function bindEvents() {
   elements.rangePicker.addEventListener('click', handleRangePickerClick)
   elements.selectAllCheckbox.addEventListener('change', toggleSelectAll)
   elements.deleteSelectedButton.addEventListener('click', deleteSelectedItems)
+  document.querySelector('#quickDeleteButton').addEventListener('click', openQuickDelete)
+  elements.quickDeleteRanges.addEventListener('change', updateQuickDelete)
+  elements.quickDeleteConfirm.addEventListener('click', confirmQuickDelete)
+  elements.quickDeleteDialog.addEventListener('click', handleQuickDeleteOutsideClick)
+  elements.quickDeleteClose.addEventListener('click', function () {
+    elements.quickDeleteDialog.close()
+  })
+  elements.quickDeleteDialog.addEventListener('cancel', function (event) {
+    if (elements.quickDeleteRanges.disabled) {
+      event.preventDefault()
+    }
+  })
   document.addEventListener('click', handleDocumentClick)
   document.addEventListener('keydown', handleKeyboardShortcut)
   document.addEventListener('visibilitychange', hideSnapshotPreview)
@@ -195,6 +219,10 @@ function closeRangeMenu() {
 }
 
 function handleKeyboardShortcut(event) {
+  if (elements.quickDeleteDialog.open) {
+    return
+  }
+
   if (!elements.snapshotPreview.hidden && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
     if (event.target === elements.searchInput || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
       return
@@ -266,7 +294,7 @@ async function loadHistory() {
       text: '',
       startTime,
       endTime,
-      maxResults: MAX_RESULTS
+      maxResults: ALL_RESULTS
     })
 
     if (requestId === state.requestId) {
@@ -309,7 +337,7 @@ async function applyHistorySearch() {
   }
 
   removeUnavailableSelections()
-  renderAll()
+  renderHistory()
 
   if (normalizedQuery && state.range !== 'all') {
     await searchEarlierHistory(requestId, state.query)
@@ -334,7 +362,7 @@ async function searchEarlierHistory(requestId, query) {
   }))
 
   for (const option of ranges.slice(currentRangeIndex + 1)) {
-    if (requestId !== state.searchRequestId || state.items.length >= MAX_RESULTS) {
+    if (requestId !== state.searchRequestId) {
       return
     }
 
@@ -345,7 +373,7 @@ async function searchEarlierHistory(requestId, query) {
         text: query,
         startTime,
         endTime,
-        maxResults: MAX_RESULTS - state.items.length
+        maxResults: ALL_RESULTS
       })
 
       if (requestId !== state.searchRequestId) {
@@ -365,8 +393,8 @@ async function searchEarlierHistory(requestId, query) {
 
       if (items.length > 0) {
         state.searchSections.push({ label: option.textContent, items })
-        state.items.push(...items)
-        renderAll()
+        state.items = state.items.concat(items)
+        renderHistory()
       }
     } catch (error) {
       if (requestId === state.searchRequestId) {
@@ -380,6 +408,10 @@ async function searchEarlierHistory(requestId, query) {
 }
 
 function scheduleHistoryReload() {
+  state.firstVisitTime = undefined
+  if (elements.quickDeleteDialog.open && !elements.quickDeleteRanges.disabled) {
+    updateQuickDelete()
+  }
   window.clearTimeout(state.reloadTimer)
   state.reloadTimer = window.setTimeout(loadHistory, 450)
 }
@@ -415,11 +447,6 @@ function formatUrlForDisplay(url) {
 
 function getVisibleItems() {
   return state.items
-}
-
-function renderAll() {
-  renderHistory()
-  renderSelectionState()
 }
 
 function renderHistory() {
@@ -826,14 +853,23 @@ function zoomSnapshot(factor, event) {
   )
 }
 
-function hideSnapshotPreview() {
+async function hideSnapshotPreview() {
   state.previewRequest = undefined
   state.previewButton = undefined
   const image = elements.snapshotImage
-  if (image.src) {
-    elements.snapshotPreview.hidden = true
+  const preview = elements.snapshotPreview
+  const src = image.src
+  if (!src) {
+    return
+  }
+  preview.hidden = true
+  // 淡出期间保留画面，快速重开时避免清掉新快照
+  await Promise.allSettled(preview.getAnimations().map(function (animation) {
+    return animation.finished
+  }))
+  if (preview.hidden && image.src === src) {
     image.style.removeProperty('width')
-    URL.revokeObjectURL(image.src)
+    URL.revokeObjectURL(src)
     image.removeAttribute('src')
   }
 }
@@ -1110,6 +1146,174 @@ function renderSelectionState() {
   elements.deleteSelectedButton.disabled = state.selectedUrls.size === 0
 }
 
+// 原生弹窗的背景点击也以 dialog 为目标，排除弹窗内部留白
+function handleQuickDeleteOutsideClick(event) {
+  if (event.target !== elements.quickDeleteDialog || elements.quickDeleteRanges.disabled) {
+    return
+  }
+  const bounds = elements.quickDeleteDialog.getBoundingClientRect()
+  if (event.clientX < bounds.left || event.clientX >= bounds.right || event.clientY < bounds.top || event.clientY >= bounds.bottom) {
+    elements.quickDeleteDialog.close()
+  }
+}
+
+function openQuickDelete() {
+  state.firstVisitTime = undefined
+  elements.quickDeleteRanges.querySelector('[value="15m"]').checked = true
+  showQuickDeleteLoading()
+  elements.quickDeleteDialog.showModal()
+  updateQuickDelete()
+}
+
+function showQuickDeleteLoading() {
+  elements.quickDeleteCount.textContent = '正在统计历史记录…'
+  elements.quickDeletePeriod.textContent = ''
+  elements.quickDeleteConfirm.disabled = true
+  elements.quickDeleteConfirm.removeAttribute('data-pending')
+}
+
+// 同一网址可能多次访问，不能用列表中最小的最后访问时间代替首次访问
+async function findFirstVisit(endTime, requestId) {
+  if (state.firstVisitTime !== undefined) {
+    return state.firstVisitTime
+  }
+  let start = 0
+  let end = endTime
+  while (start < end && requestId === state.quickDeleteRequest && elements.quickDeleteDialog.open) {
+    const middle = Math.floor((start + end) / 2)
+    const items = await chrome.history.search({ text: '', startTime: 0, endTime: middle + 1, maxResults: 1 })
+    if (items.length) {
+      end = middle
+    } else {
+      start = middle + 1
+    }
+  }
+  // 只缓存本次弹窗中已完成的有效查询，空历史和中断的查询不复用
+  if (start < endTime && requestId === state.quickDeleteRequest && elements.quickDeleteDialog.open) {
+    state.firstVisitTime = start
+  }
+  return start
+}
+
+async function getQuickDeleteRange(option, requestId) {
+  const endTime = Date.now()
+  if (option === 'all') {
+    return { startTime: 0, endTime }
+  }
+  if (option === 'firstWeek' || option === 'firstTwoWeeks' || option === 'firstMonth') {
+    const startTime = await findFirstVisit(endTime, requestId)
+    if (option !== 'firstMonth') {
+      const days = option === 'firstWeek' ? 7 : 14
+      return { startTime, endTime: Math.min(startTime + days * DAY_IN_MILLISECONDS, endTime) }
+    }
+
+    const limit = new Date(startTime)
+    const day = limit.getDate()
+    // 目标月份没有同一天时，截止到该月最后一天的相同时刻
+    limit.setMonth(limit.getMonth() + 2, 0)
+    limit.setDate(Math.min(day, limit.getDate()))
+    return { startTime, endTime: Math.min(limit.getTime(), endTime) }
+  }
+
+  const durations = { '15m': 15 * 60 * 1000, '24h': DAY_IN_MILLISECONDS }
+  return { startTime: endTime - durations[option], endTime }
+}
+
+function updateQuickDeleteCount(count) {
+  state.quickDeleteCount = count
+  elements.quickDeleteCount.textContent = `将删除 ${count} 个网址的浏览记录`
+  elements.quickDeleteConfirm.disabled = count === 0
+}
+
+// 独立统计全局历史，确认时沿用已展示的时间边界
+async function updateQuickDelete() {
+  const requestId = ++state.quickDeleteRequest
+  const option = elements.quickDeleteRanges.querySelector(':checked').value
+  state.quickDeleteRange = undefined
+  elements.quickDeleteNotice.textContent = ''
+  // 立即阻止旧范围提交，短查询期间保留原有内容和按钮外观
+  if (!elements.quickDeleteConfirm.disabled) {
+    elements.quickDeleteConfirm.setAttribute('data-pending', '')
+    elements.quickDeleteConfirm.disabled = true
+  }
+  const loadingTimer = window.setTimeout(function () {
+    if (requestId === state.quickDeleteRequest && elements.quickDeleteDialog.open) {
+      showQuickDeleteLoading()
+    }
+  }, 200)
+  try {
+    const range = await getQuickDeleteRange(option, requestId)
+    if (requestId !== state.quickDeleteRequest || !elements.quickDeleteDialog.open) {
+      return
+    }
+    const items = range.startTime < range.endTime ? await chrome.history.search({ text: '', ...range, maxResults: ALL_RESULTS }) : []
+    if (requestId !== state.quickDeleteRequest || !elements.quickDeleteDialog.open) {
+      return
+    }
+    state.quickDeleteRange = range
+    updateQuickDeleteCount(items.length)
+    if (option === 'all') {
+      elements.quickDeletePeriod.textContent = '全部时间'
+    } else if (items.length) {
+      elements.quickDeletePeriod.textContent = `${formatTime(range.startTime, true)} 至 ${formatTime(range.endTime, true)}`
+    } else {
+      elements.quickDeletePeriod.textContent = ''
+    }
+  } catch (error) {
+    if (requestId === state.quickDeleteRequest) {
+      elements.quickDeleteCount.textContent = `统计失败：${error.message}`
+      elements.quickDeletePeriod.textContent = ''
+    }
+  } finally {
+    window.clearTimeout(loadingTimer)
+    if (requestId === state.quickDeleteRequest) {
+      elements.quickDeleteConfirm.removeAttribute('data-pending')
+    }
+  }
+}
+
+async function confirmQuickDelete() {
+  const range = state.quickDeleteRange
+  const allHistory = elements.quickDeleteRanges.querySelector(':checked').value === 'all'
+  if (allHistory && !window.confirm(`确定删除全部 ${state.quickDeleteCount} 个网址的浏览记录和网页快照吗？`)) {
+    return
+  }
+  elements.quickDeleteRanges.disabled = true
+  elements.quickDeleteClose.disabled = true
+  elements.quickDeleteConfirm.disabled = true
+  elements.quickDeleteNotice.textContent = ''
+  const label = elements.quickDeleteConfirm.querySelector('span')
+  try {
+    // 全部删除会包含弹窗打开后的新增记录，数量变化时必须再次确认
+    if (allHistory) {
+      label.textContent = '正在核对…'
+      const items = await chrome.history.search({ text: '', startTime: 0, maxResults: ALL_RESULTS })
+      if (items.length !== state.quickDeleteCount) {
+        updateQuickDeleteCount(items.length)
+        elements.quickDeleteNotice.textContent = '历史记录数量已变化，本次未删除。请核对后重新确认。'
+        return
+      }
+    }
+    label.textContent = '正在删除…'
+    if (allHistory) {
+      await chrome.history.deleteAll()
+    } else {
+      await chrome.history.deleteRange(range)
+    }
+    elements.quickDeleteDialog.close()
+    window.clearTimeout(state.reloadTimer)
+    showToast('浏览历史已删除')
+    loadHistory()
+  } catch (error) {
+    elements.quickDeleteNotice.textContent = `删除失败：${error.message}`
+    elements.quickDeleteConfirm.disabled = false
+  } finally {
+    elements.quickDeleteRanges.disabled = false
+    elements.quickDeleteClose.disabled = false
+    label.textContent = '确认删除'
+  }
+}
+
 async function deleteSingleItem(item) {
   const confirmed = window.confirm(`确定删除“${item.title || item.url}”吗？\n\n这会删除该网址的全部访问记录，且无法撤销。`)
 
@@ -1200,15 +1404,19 @@ function formatRecentTime(elapsedMilliseconds) {
   }
 }
 
-function formatTime(timestamp) {
+function formatTime(timestamp, showFullDate = false) {
   const date = new Date(timestamp || 0)
   const month = formatTimePart(date.getMonth() + 1)
   const day = formatTimePart(date.getDate())
   const hour = formatTimePart(date.getHours())
   const minute = formatTimePart(date.getMinutes())
   const second = formatTimePart(date.getSeconds())
-  const weekday = WEEKDAY_LABELS[date.getDay()]
-  return `${month}-${day} ${hour}:${minute}:${second} ${weekday}`
+  const time = `${month}-${day} ${hour}:${minute}:${second}`
+  if (showFullDate) {
+    return `${date.getFullYear()}-${time}`
+  } else {
+    return `${time} ${WEEKDAY_LABELS[date.getDay()]}`
+  }
 }
 
 function formatTimePart(value) {

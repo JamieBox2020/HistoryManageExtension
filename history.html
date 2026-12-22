@@ -29,7 +29,6 @@
                 <button class="date-filter__option" type="button" role="option" aria-selected="false" data-range="3">最近 3 天</button>
                 <button class="date-filter__option" type="button" role="option" aria-selected="false" data-range="7">最近 7 天</button>
                 <button class="date-filter__option" type="button" role="option" aria-selected="false" data-range="30">最近 30 天</button>
-                <button class="date-filter__option" type="button" role="option" aria-selected="false" data-range="90">最近 90 天</button>
                 <button class="date-filter__option" type="button" role="option" aria-selected="false" data-range="all">全部时间</button>
               </div>
             </div>
@@ -49,8 +48,12 @@
                 <span id="selectionLabel" class="selection-bar__label">全选当前结果</span>
               </span>
             </label>
+            <button id="quickDeleteButton" class="selection-bar__action selection-bar__action--quick" type="button" aria-haspopup="dialog">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l4 2"></path></svg>
+              <span>快捷删除</span>
+            </button>
             <button id="deleteSelectedButton" class="selection-bar__action" type="button" disabled>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M7 4a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2h4a1 1 0 1 1 0 2h-1.069l-.867 12.142A2 2 0 0 1 17.069 22H6.93a2 2 0 0 1-1.995-1.858L4.07 8H3a1 1 0 0 1 0-2h4zm2 2h6V4H9zM6.074 8l.857 12H17.07l.857-12zM10 10a1 1 0 0 1 1 1v6a1 1 0 1 1-2 0v-6a1 1 0 0 1 1-1m4 0a1 1 0 0 1 1 1v6a1 1 0 1 1-2 0v-6a1 1 0 0 1 1-1"></path></svg>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path id="deleteIcon" fill="currentColor" stroke="none" d="M7 4a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2h4a1 1 0 1 1 0 2h-1.069l-.867 12.142A2 2 0 0 1 17.069 22H6.93a2 2 0 0 1-1.995-1.858L4.07 8H3a1 1 0 0 1 0-2h4zm2 2h6V4H9zM6.074 8l.857 12H17.07l.857-12zM10 10a1 1 0 0 1 1 1v6a1 1 0 1 1-2 0v-6a1 1 0 0 1 1-1m4 0a1 1 0 0 1 1 1v6a1 1 0 1 1-2 0v-6a1 1 0 0 1 1-1"></path></svg>
               <span>删除所选</span>
             </button>
           </div>
@@ -58,9 +61,40 @@
           <div id="historyGroups" class="history-groups"></div>
         </section>
 
-        <p class="history-footnote">历史数据来自 Chrome，扩展不会上传或共享这些内容。最多展示当前查询最近的 5000 个页面。</p>
+        <p class="history-footnote">历史数据来自 Chrome，扩展不会上传或共享这些内容。</p>
       </main>
     </div>
+
+    <dialog id="quickDeleteDialog" class="quick-delete" aria-labelledby="quickDeleteTitle">
+      <div class="quick-delete__header">
+        <h2 id="quickDeleteTitle">快捷删除</h2>
+        <button id="quickDeleteClose" type="button" aria-label="关闭">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg>
+        </button>
+      </div>
+      <fieldset id="quickDeleteRanges" class="quick-delete__ranges">
+        <legend>删除时间范围</legend>
+        <label><input type="radio" name="quickRange" value="15m" checked autofocus />过去 15 分钟</label>
+        <label><input type="radio" name="quickRange" value="24h" />过去 24 小时</label>
+        <label><input type="radio" name="quickRange" value="firstWeek" />最早 1 周</label>
+        <label><input type="radio" name="quickRange" value="firstTwoWeeks" />最早 2 周</label>
+        <label><input type="radio" name="quickRange" value="firstMonth" />最早 1 月</label>
+        <label><input type="radio" name="quickRange" value="all" />全部时间</label>
+      </fieldset>
+      <div class="quick-delete__summary" role="status">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l4 2"></path></svg>
+        <div>
+          <strong id="quickDeleteCount"></strong>
+          <div id="quickDeletePeriod"></div>
+          <div>范围涵盖所有网站。若某网址的访问记录全部删除，其快照也会一并删除。</div>
+          <div id="quickDeleteNotice"></div>
+        </div>
+      </div>
+      <button id="quickDeleteConfirm" class="selection-bar__action quick-delete__confirm" type="button" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#deleteIcon"></use></svg>
+        <span>确认删除</span>
+      </button>
+    </dialog>
 
     <div class="history-count">
       <div id="snapshotStats"></div>
