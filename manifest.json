@@ -1,5 +1,6 @@
 {
   "manifest_version": 3,
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4hIfoGagVXewTTbN3vh5OExKUfbHjYXtwAYcA8PxcAHZ53olrC+cWso2IsHrcKeJkqpjR0XLVpsiwml1RyIr73FpQey/JUxXv73f/gMUfjiieZVzXCbOr6cmqKI0Qa7yxw3Br9J18ru205vL1sbbPFhsLlz+9dTBoJhAaZSByNQfYryNXEI2xG6kn3pK1Vi7xPcK+yXKxT2Lq6mWATFtoM3OkAimEAQCNSURLA0iF2FNM0Ihr9WNRPyJ5s50lR/1SYg8tHUeB3Lz/ggekkjvH83dV47PA8Hn22x4rYzkS9YUET8KqkJ593OAjd5pGN0VFMyL75JPaw+CTvTGAafpBQIDAQAB",
   "name": "历史记录",
   "description": "以更直观的时间线和网站分组方式查看、搜索与管理 Chrome 历史记录。",
   "version": "0.8.3",
